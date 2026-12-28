@@ -26,7 +26,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: monitor-kubernetes
-          image: monitor-kubernetes:0.1.0
+          image: monitor-kubernetes:0.2.0
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -37,6 +37,16 @@ spec:
               value: "8080"
             - name: RUST_LOG
               value: "info"
+            - name: BASIC_AUTH_USER
+              valueFrom:
+                secretKeyRef:
+                  name: monitor-kubernetes-auth
+                  key: username
+            - name: BASIC_AUTH_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: monitor-kubernetes-auth
+                  key: password
             - name: NODE_IP
               valueFrom:
                 fieldRef:

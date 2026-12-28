@@ -1,6 +1,12 @@
 use async_trait::async_trait;
 use axum::body::Body;
+use axum::http::header::{
+    AUTHORIZATION, CACHE_CONTROL, CONTENT_SECURITY_POLICY, WWW_AUTHENTICATE,
+    X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
+};
 use axum::http::{Request, StatusCode};
+use base64::engine::general_purpose::STANDARD as BASE64;
+use base64::Engine;
 use chrono::Utc;
 use http_body_util::BodyExt;
 use std::sync::Arc;
@@ -11,7 +17,7 @@ use monitor_kubernetes::models::{
     clamp_tail_lines, is_valid_k8s_name, ClusterSnapshot, DeploymentSummary, NodeSummary,
     PodLogsResponse, PodSummary, ServiceLink,
 };
-use monitor_kubernetes::routes::{build_router, AppState};
+use monitor_kubernetes::routes::{build_router, AppState, BasicAuthConfig};
 
 struct MockClusterReader {
     fail: bool,
@@ -88,7 +94,22 @@ impl ClusterReader for MockClusterReader {
 fn app_with_mock(fail: bool) -> axum::Router {
     build_router(AppState {
         reader: Arc::new(MockClusterReader { fail }),
+        basic_auth: None,
     })
+}
+
+fn app_with_auth() -> axum::Router {
+    build_router(AppState {
+        reader: Arc::new(MockClusterReader { fail: false }),
+        basic_auth: Some(BasicAuthConfig {
+            username: "admin".to_string(),
+            password: "super-secure-pass".to_string(),
+        }),
+    })
+}
+
+fn basic_header(user: &str, pass: &str) -> String {
+    format!("Basic {}", BASE64.encode(format!("{user}:{pass}")))
 }
 
 #[test]
@@ -111,12 +132,61 @@ fn clamps_tail_lines_within_bounds() {
 }
 
 #[tokio::test]
-async fn healthz_returns_ok() {
-    let res = app_with_mock(false)
+async fn healthz_returns_ok_without_auth() {
+    let res = app_with_auth()
         .oneshot(Request::builder().uri("/healthz").body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(res.headers().get(X_FRAME_OPTIONS).unwrap(), "DENY");
+    assert_eq!(res.headers().get(X_CONTENT_TYPE_OPTIONS).unwrap(), "nosniff");
+    assert!(res.headers().contains_key(CONTENT_SECURITY_POLICY));
+}
+
+#[tokio::test]
+async fn protected_routes_require_basic_auth() {
+    let res = app_with_auth()
+        .oneshot(
+            Request::builder()
+                .uri("/api/snapshot")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+    assert!(res.headers().contains_key(WWW_AUTHENTICATE));
+}
+
+#[tokio::test]
+async fn protected_routes_reject_wrong_credentials() {
+    let res = app_with_auth()
+        .oneshot(
+            Request::builder()
+                .uri("/api/snapshot")
+                .header(AUTHORIZATION, basic_header("admin", "wrong-pass"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn protected_routes_accept_valid_credentials_and_set_no_store() {
+    let res = app_with_auth()
+        .oneshot(
+            Request::builder()
+                .uri("/api/snapshot")
+                .header(AUTHORIZATION, basic_header("admin", "super-secure-pass"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(res.headers().get(CACHE_CONTROL).unwrap(), "no-store");
 }
 
 #[tokio::test]

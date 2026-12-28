@@ -1,0 +1,47 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: monitor-kubernetes-lan-only
+  namespace: monitor
+spec:
+  podSelector:
+    matchLabels:
+      app: monitor-kubernetes
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        # Allow LAN clients (preserved via externalTrafficPolicy: Local)
+        - ipBlock:
+            cidr: 192.168.65.0/24
+        # Allow local kubelet health probes via Calico tunnel interface
+        - ipBlock:
+            cidr: 192.168.20.192/32
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    # Allow DNS resolution via CoreDNS
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Allow Kubernetes API Server access (ClusterIP 10.96.0.1:443 -> host 192.168.65.130:6443)
+    - to:
+        - ipBlock:
+            cidr: 192.168.65.130/32
+      ports:
+        - protocol: TCP
+          port: 6443
+    - to:
+        - ipBlock:
+            cidr: 10.96.0.1/32
+      ports:
+        - protocol: TCP
+          port: 443
