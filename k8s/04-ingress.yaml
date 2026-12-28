@@ -1,0 +1,19 @@
+# Optional: apply once an Ingress Controller (e.g. ingress-nginx or traefik) is installed
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: monitor-kubernetes
+  namespace: monitor
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: monitor.192.168.65.130.nip.io
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: monitor-kubernetes
+                port:
+                  number: 80

@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kubernetes VPS Monitor</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1f2937;
+      --border: #374151;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --green: #10b981;
+      --yellow: #f59e0b;
+      --red: #ef4444;
+      --blue: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 16px 24px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    h1 { margin: 0; font-size: 1.2rem; display: flex; align-items: center; gap: 10px; }
+    .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    select, button {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 12px;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--blue); }
+    main { max-width: 1320px; margin: 0 auto; padding: 20px 24px 48px; }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .card .label { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .card .value { font-size: 1.6rem; font-weight: 700; margin-top: 4px; }
+    section { margin-bottom: 28px; }
+    h2 { font-size: 1rem; margin: 0 0 10px; color: var(--blue); }
+    .table-wrap {
+      overflow-x: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; background: rgba(255,255,255,0.02); }
+    tr:last-child td { border-bottom: none; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+    .ok { background: rgba(16,185,129,0.16); color: var(--green); }
+    .warn { background: rgba(245,158,11,0.16); color: var(--yellow); }
+    .err { background: rgba(239,68,68,0.16); color: var(--red); }
+    a.app-link {
+      display: inline-block;
+      color: var(--blue);
+      text-decoration: none;
+      margin-right: 8px;
+      font-weight: 500;
+    }
+    a.app-link:hover { text-decoration: underline; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem; }
+    .muted { color: var(--muted); }
+    .error-banner {
+      display: none;
+      background: rgba(239,68,68,0.15);
+      border: 1px solid var(--red);
+      color: #fecaca;
+      padding: 10px 14px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+    }
+    dialog {
+      width: min(960px, 94vw);
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0;
+    }
+    dialog::backdrop { background: rgba(0, 0, 0, 0.7); }
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    pre#logs-content {
+      margin: 0;
+      padding: 14px 16px;
+      max-height: 68vh;
+      overflow: auto;
+      background: #050811;
+      font-size: 0.8rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Kubernetes VPS Monitor <span id="last-updated" class="muted mono"></span></h1>
+    <div class="controls">
+      <label for="ns-select" class="muted">Namespace:</label>
+      <select id="ns-select"><option value="all">Todos</option></select>
+      <button id="refresh-btn" type="button">Actualizar</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="error-banner" class="error-banner"></div>
+
+    <div class="cards" id="summary-cards"></div>
+
+    <section>
+      <h2>Nodos</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Nombre</th><th>Estado</th><th>Rol</th><th>IP Interna</th><th>Versión</th><th>CPU / RAM</th></tr></thead>
+          <tbody id="nodes-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>Accesos y Servicios (Ingress / Services)</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Namespace</th><th>Nombre</th><th>Tipo</th><th>Cluster IP</th><th>Puertos</th><th>Links</th></tr></thead>
+          <tbody id="links-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>Deployments</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Namespace</th><th>Nombre</th><th>Réplicas</th><th>Imágenes</th><th>Edad</th></tr></thead>
+          <tbody id="deployments-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>Pods</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Namespace</th><th>Nombre</th><th>Estado</th><th>Ready</th><th>Reinicios</th><th>IP</th><th>Edad</th><th>Logs</th></tr></thead>
+          <tbody id="pods-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>Eventos recientes</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Tipo</th><th>Namespace</th><th>Objeto</th><th>Razón</th><th>Mensaje</th><th>Veces</th></tr></thead>
+          <tbody id="events-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="logs-dialog">
+    <div class="modal-head">
+      <strong id="logs-title" class="mono"></strong>
+      <button id="close-logs" type="button">Cerrar</button>
+    </div>
+    <pre id="logs-content" class="mono"></pre>
+  </dialog>
+
+  <script>
+    const nsSelect = document.getElementById('ns-select');
+    const errorBanner = document.getElementById('error-banner');
+    const logsDialog = document.getElementById('logs-dialog');
+    const logsTitle = document.getElementById('logs-title');
+    const logsContent = document.getElementById('logs-content');
+
+    function esc(str) {
+      return String(str ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#39;');
+    }
+
+    function fmtAge(sec) {
+      if (sec < 60) return `${sec}s`;
+      if (sec < 3600) return `${Math.floor(sec / 60)}m`;
+      if (sec < 86400) return `${Math.floor(sec / 3600)}h`;
+      return `${Math.floor(sec / 86400)}d`;
+    }
+
+    function badgeClass(status) {
+      const s = String(status || '').toLowerCase();
+      if (s === 'ready' || s === 'running' || s === 'succeeded' || s === 'normal') return 'ok';
+      if (s.includes('pending') || s.includes('creating') || s.includes('warning')) return 'warn';
+      return 'err';
+    }
+
+    async function openLogs(ns, pod) {
+      logsTitle.textContent = `${ns}/${pod} (últimas 150 líneas)`;
+      logsContent.textContent = 'Cargando logs...';
+      logsDialog.showModal();
+      try {
+        const res = await fetch(`/api/pods/${encodeURIComponent(ns)}/${encodeURIComponent(pod)}/logs?tail=150`);
+        const data = await res.json();
+        logsContent.textContent = res.ok ? (data.logs || '(sin logs)') : `Error: ${data.error || res.status}`;
+      } catch (e) {
+        logsContent.textContent = `Error de red: ${e.message}`;
+      }
+    }
+
+    async function loadSnapshot() {
+      const selected = nsSelect.value || 'all';
+      try {
+        const res = await fetch(`/api/snapshot?namespace=${encodeURIComponent(selected)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+        errorBanner.style.display = 'none';
+        document.getElementById('last-updated').textContent = new Date(data.generated_at).toLocaleTimeString();
+
+        const currentVal = nsSelect.value;
+        nsSelect.innerHTML = '<option value="all">Todos</option>' +
+          data.namespaces.map(ns => `<option value="${esc(ns)}">${esc(ns)}</option>`).join('');
+        nsSelect.value = data.namespaces.includes(currentVal) ? currentVal : 'all';
+
+        const runningPods = data.pods.filter(p => p.phase === 'Running').length;
+        const healthyDeploys = data.deployments.filter(d => d.ready_replicas === d.desired_replicas).length;
+        const clickableLinks = data.service_links.reduce((acc, s) => acc + s.urls.length, 0);
+
+        document.getElementById('summary-cards').innerHTML = `
+          <div class="card"><div class="label">Nodos</div><div class="value">${data.nodes.length}</div></div>
+          <div class="card"><div class="label">Deployments OK</div><div class="value">${healthyDeploys} / ${data.deployments.length}</div></div>
+          <div class="card"><div class="label">Pods Running</div><div class="value">${runningPods} / ${data.pods.length}</div></div>
+          <div class="card"><div class="label">Links detectados</div><div class="value">${clickableLinks}</div></div>
+        `;
+
+        document.getElementById('nodes-body').innerHTML = data.nodes.map(n => `
+          <tr>
+            <td class="mono">${esc(n.name)}</td>
+            <td><span class="badge ${badgeClass(n.status)}">${esc(n.status)}</span></td>
+            <td>${esc(n.roles.join(', '))}</td>
+            <td class="mono">${esc(n.internal_ip)}</td>
+            <td class="mono">${esc(n.kubelet_version)}</td>
+            <td class="mono">${esc(n.cpu_capacity)} CPU / ${esc(n.memory_capacity)}</td>
+          </tr>
+        `).join('');
+
+        document.getElementById('links-body').innerHTML = data.service_links.map(s => `
+          <tr>
+            <td>${esc(s.namespace)}</td>
+            <td class="mono">${esc(s.name)}</td>
+            <td>${esc(s.kind)} (${esc(s.service_type)})</td>
+            <td class="mono">${esc(s.cluster_ip)}</td>
+            <td class="mono">${esc(s.ports.join(', '))}</td>
+            <td>${s.urls.length ? s.urls.map(u => `<a class="app-link mono" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`).join('') : '<span class="muted">Interno</span>'}</td>
+          </tr>
+        `).join('');
+
+        document.getElementById('deployments-body').innerHTML = data.deployments.map(d => {
+          const ok = d.ready_replicas === d.desired_replicas;
+          return `
+            <tr>
+              <td>${esc(d.namespace)}</td>
+              <td class="mono">${esc(d.name)}</td>
+              <td><span class="badge ${ok ? 'ok' : 'warn'}">${d.ready_replicas}/${d.desired_replicas}</span></td>
+              <td class="mono">${esc(d.images.join(', '))}</td>
+              <td>${fmtAge(d.age_seconds)}</td>
+            </tr>
+          `;
+        }).join('');
+
+        document.getElementById('pods-body').innerHTML = data.pods.map(p => `
+          <tr>
+            <td>${esc(p.namespace)}</td>
+            <td class="mono">${esc(p.name)}</td>
+            <td><span class="badge ${badgeClass(p.status_reason)}">${esc(p.status_reason)}</span></td>
+            <td class="mono">${p.ready_containers}/${p.total_containers}</td>
+            <td>${p.restarts}</td>
+            <td class="mono">${esc(p.pod_ip)}</td>
+            <td>${fmtAge(p.age_seconds)}</td>
+            <td><button type="button" data-ns="${esc(p.namespace)}" data-pod="${esc(p.name)}" class="log-btn">Ver logs</button></td>
+          </tr>
+        `).join('');
+
+        document.querySelectorAll('.log-btn').forEach(btn => {
+          btn.addEventListener('click', () => openLogs(btn.dataset.ns, btn.dataset.pod));
+        });
+
+        document.getElementById('events-body').innerHTML = data.events.map(e => `
+          <tr>
+            <td><span class="badge ${badgeClass(e.event_type)}">${esc(e.event_type)}</span></td>
+            <td>${esc(e.namespace)}</td>
+            <td class="mono">${esc(e.involved_object)}</td>
+            <td>${esc(e.reason)}</td>
+            <td>${esc(e.message)}</td>
+            <td>${e.count}</td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        errorBanner.textContent = `No se pudo obtener el estado del clúster: ${err.message}`;
+        errorBanner.style.display = 'block';
+      }
+    }
+
+    document.getElementById('refresh-btn').addEventListener('click', loadSnapshot);
+    nsSelect.addEventListener('change', loadSnapshot);
+    document.getElementById('close-logs').addEventListener('click', () => logsDialog.close());
+
+    loadSnapshot();
+    setInterval(loadSnapshot, 5000);
+  </script>
+</body>
+</html>
