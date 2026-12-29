@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Comuna Cloud — Despliegue activo en Dokploy</title>
+  <meta name="description" content="Landing page de verificación de despliegue continuo sobre Dokploy y Nginx." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="/" class="brand" aria-label="Comuna Cloud Inicio">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span>Comuna Cloud</span>
+      </a>
+      <nav class="header-nav" aria-label="Navegación principal">
+        <a href="#arquitectura">Flujo</a>
+        <a href="/health" target="_blank" rel="noopener noreferrer">/health</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow">comuna-srv · Dokploy + Nginx</p>
+          <h1>Despliegue en vivo, simple y verificable.</h1>
+          <p class="lead">
+            Esta página confirma que el flujo completo desde GitHub hasta el contenedor en
+            <code>comuna-srv</code> compila rápido, responde por HTTP y pasa el chequeo de salud.
+          </p>
+          <div class="hero-actions">
+            <button id="check-health-btn" type="button" class="btn-primary">
+              Probar /health
+            </button>
+            <a href="#arquitectura" class="btn-secondary">Ver arquitectura</a>
+          </div>
+        </div>
+
+        <aside class="receipt-card" aria-label="Estado en tiempo real del despliegue">
+          <div class="receipt-header">
+            <span class="status-pill" id="status-pill">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span id="status-text">Verificando...</span>
+            </span>
+            <span class="mono-tag">HTTP :80</span>
+          </div>
+
+          <dl class="receipt-metrics">
+            <div class="metric-row">
+              <dt>Host activo</dt>
+              <dd id="host-value" class="mono">—</dd>
+            </div>
+            <div class="metric-row">
+              <dt>Protocolo</dt>
+              <dd id="protocol-value" class="mono">—</dd>
+            </div>
+            <div class="metric-row">
+              <dt>Latencia /health</dt>
+              <dd id="latency-value" class="mono">—</dd>
+            </div>
+            <div class="metric-row">
+              <dt>Última prueba</dt>
+              <dd id="timestamp-value" class="mono">—</dd>
+            </div>
+          </dl>
+
+          <div class="receipt-output">
+            <span class="output-label">Respuesta JSON</span>
+            <pre id="health-json" class="mono">Consultando /health...</pre>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section id="arquitectura" class="pipeline-section">
+      <div class="container">
+        <div class="section-heading">
+          <h2>Flujo de entrega</h2>
+          <p>Tres piezas livianas para publicar cambios en segundos desde un push a <code>main</code>.</p>
+        </div>
+
+        <ol class="pipeline-grid">
+          <li class="pipeline-step">
+            <span class="step-index mono">01</span>
+            <h3>Repositorio GitHub</h3>
+            <p>Un <code>Dockerfile</code> minimalista sobre <code>nginx:1.27-alpine</code> sin dependencias pesadas de compilación.</p>
+          </li>
+          <li class="pipeline-step">
+            <span class="step-index mono">02</span>
+            <h3>Build en Dokploy</h3>
+            <p>Dokploy clona <code>main</code>, construye la imagen en segundos y publica el servicio en el puerto interno <code>80</code>.</p>
+          </li>
+          <li class="pipeline-step">
+            <span class="step-index mono">03</span>
+            <h3>Borde y acceso</h3>
+            <p>Traefik enruta el dominio hacia el contenedor y Cloudflare Tunnel expone HTTPS sin abrir puertos en el router.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>Comuna Cloud · Prueba de despliegue en Dokploy</span>
+      <span class="mono">nginx:1.27-alpine</span>
+    </div>
+  </footer>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>
